@@ -54,7 +54,8 @@ def build_parser():
         f"OUTPUT/{UNKNOWN_FOLDER}. Originals are never changed.",
         epilog="examples:\n"
         "  photo-sorter.py -i pics -o sorted\n"
-        "  photo-sorter.py -i pics,phone/IMG_1.JPG -i camera -r -o .\n\n"
+        "  photo-sorter.py -i pics,phone/IMG_1.JPG -i camera -r -o .\n"
+        "  photo-sorter.py -i pics -o sorted --year-month\n\n"
         "Requires exiftool (https://exiftool.org).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -76,6 +77,12 @@ def build_parser():
         "--recursive",
         action="store_true",
         help="also include all folders below the input folders",
+    )
+    parser.add_argument(
+        "-y",
+        "--year-month",
+        action="store_true",
+        help="use one folder per month (2007-01) instead of nested folders (2007/01)",
     )
     return parser
 
@@ -224,7 +231,8 @@ def main():
         batch = files[start : start + BATCH_SIZE]
         for source, date in zip(batch, read_dates(batch)):
             if date:
-                folder = output / f"{date.year:04}" / f"{date.month:02}"
+                separator = "-" if args.year_month else "/"
+                folder = output / f"{date.year:04}{separator}{date.month:02}"
             else:
                 folder = output / UNKNOWN_FOLDER
                 unknown += 1

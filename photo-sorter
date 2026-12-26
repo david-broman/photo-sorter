@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run photo-sorter.py, passing on all arguments. Works from any folder, and
+# through a symlink (e.g. one in ~/.local/bin).
+script="$(readlink -f -- "${BASH_SOURCE[0]}")"
+exec python3 "$(dirname -- "$script")/photo-sorter.py" "$@"
