@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Run photo-sorter.py, passing on all arguments. Works from any folder, and
-# through a symlink (e.g. one in ~/.local/bin).
-script="$(readlink -f -- "${BASH_SOURCE[0]}")"
-exec python3 "$(dirname -- "$script")/photo-sorter.py" "$@"
+# through a symlink (e.g. one in ~/.local/bin). Uses the .venv folder next to
+# this script if there is one (it holds the packages for --ai).
+folder="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
+python="$folder/.venv/bin/python"
+[ -x "$python" ] || python=python3
+exec "$python" "$folder/photo-sorter.py" "$@"

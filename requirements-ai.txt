@@ -1,0 +1,9 @@
+# Only needed for photo-sorter --ai
+pillow
+pillow-heif
+# --ai local
+numpy
+onnxruntime
+tokenizers>=1
+# --ai claude
+anthropic>=2
