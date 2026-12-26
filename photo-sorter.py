@@ -5,6 +5,7 @@ Files are copied, never moved: the originals are left untouched.
 """
 
 import argparse
+import errno
 import filecmp
 import json
 import os
@@ -42,8 +43,16 @@ DATE_TAGS = (
 PLACEHOLDER_DATES = {(1904, 1, 1), (1970, 1, 1)}
 
 UNKNOWN_FOLDER = "unknown"
+PICTURES_FOLDER = "pictures"
+VIDEOS_FOLDER = "videos"
 BATCH_SIZE = 200
 TEMP_NAME = ".photo-sorter.part"
+
+
+def positive_int(text):
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number above 0: {text}")
+    return int(text)
 
 
 def build_parser():
@@ -83,6 +92,27 @@ def build_parser():
         "--year-month",
         action="store_true",
         help="use one folder per month (2007-01) instead of nested folders (2007/01)",
+    )
+    parser.add_argument(
+        "-s",
+        "--separate-video",
+        action="store_true",
+        help=f"sort into two subfolders, '{PICTURES_FOLDER}' and '{VIDEOS_FOLDER}'",
+    )
+    # Accept the common misspelling too, without listing it in the help.
+    parser.add_argument(
+        "--seperate-video",
+        dest="separate_video",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "-n",
+        "--max-n-files",
+        type=positive_int,
+        metavar="N",
+        help="copy at most N files; ignored duplicates do not count, so running "
+        "the same command again copies the next N",
     )
     parser.add_argument(
         "--not-created",
@@ -255,37 +285,62 @@ def main():
     results = Counter()
     unknown = 0
     by_created = 0
+    processed = 0
     for start in range(0, len(files), BATCH_SIZE):
+        if results["copied"] + results["renamed"] == args.max_n_files:
+            break
         batch = files[start : start + BATCH_SIZE]
         for source, date in zip(batch, read_dates(batch)):
+            if results["copied"] + results["renamed"] == args.max_n_files:
+                break
+            processed += 1
             if args.no_png and source.suffix.lower() == ".png":
                 date = None
             elif not date and not args.not_created:
                 date = file_created(source)
                 by_created += date is not None
+            base = output
+            if args.separate_video:
+                is_video = source.suffix[1:].lower() in VIDEO_EXTENSIONS
+                base = output / (VIDEOS_FOLDER if is_video else PICTURES_FOLDER)
             if date:
                 separator = "-" if args.year_month else "/"
-                folder = output / f"{date.year:04}{separator}{date.month:02}"
+                folder = base / f"{date.year:04}{separator}{date.month:02}"
             else:
-                folder = output / UNKNOWN_FOLDER
+                folder = base / UNKNOWN_FOLDER
                 unknown += 1
             try:
                 results[copy_file(source, folder)] += 1
             except OSError as error:
+                if error.errno in (errno.ENOSPC, errno.EDQUOT):
+                    sys.exit(
+                        f"error: the output disk is full, stopped after copying "
+                        f"{results['copied'] + results['renamed']} out of "
+                        f"{len(files)} files"
+                    )
                 results["failed"] += 1
                 print(f"error: could not copy {source}: {error}", file=sys.stderr)
-        print(f"  {start + len(batch)}/{len(files)} processed", flush=True)
+        print(f"  {processed}/{len(files)} processed", flush=True)
 
-    print(f"Copied:            {results['copied'] + results['renamed']}")
+    copied = results["copied"] + results["renamed"]
+    print(f"Copied:             {copied} out of {len(files)} files")
     print(f"  of which renamed: {results['renamed']} (name already taken)")
-    print(f"Already in output: {results['identical']}")
-    print(f"By file date:      {by_created} (no date taken; used file creation date)")
-    print(f"In '{UNKNOWN_FOLDER}':      {unknown}")
+    if processed < len(files):
+        print(
+            f"Not processed:      {len(files) - processed} "
+            f"(stopped by --max-n-files {args.max_n_files})"
+        )
+    print(
+        f"Ignored duplicates: {results['identical']} "
+        "(same name and content already in output)"
+    )
+    print(f"By file date:       {by_created} (no date taken; used file creation date)")
+    print(f"In '{UNKNOWN_FOLDER}':       {unknown}")
     if skipped:
         kinds = ", ".join(f"{ext}: {n}" for ext, n in skipped.most_common())
-        print(f"Not photo/video:   {skipped.total()} ({kinds})")
+        print(f"Not photo/video:    {skipped.total()} ({kinds})")
     if results["failed"]:
-        print(f"Failed:            {results['failed']}")
+        print(f"Failed:             {results['failed']}")
         return 1
     return 0
 
