@@ -50,8 +50,8 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="photo-sorter.py",
         description="Copy photos and videos into OUTPUT/YEAR/MONTH folders by the "
-        "date they were taken. Files without a date go to "
-        f"OUTPUT/{UNKNOWN_FOLDER}. Originals are never changed.",
+        "date they were taken, or the date the file was created if that is unknown. "
+        "Originals are never changed.",
         epilog="examples:\n"
         "  photo-sorter.py -i pics -o sorted\n"
         "  photo-sorter.py -i pics,phone/IMG_1.JPG -i camera -r -o .\n"
@@ -83,6 +83,17 @@ def build_parser():
         "--year-month",
         action="store_true",
         help="use one folder per month (2007-01) instead of nested folders (2007/01)",
+    )
+    parser.add_argument(
+        "--not-created",
+        action="store_true",
+        help="put files without a date taken in the folder "
+        f"'{UNKNOWN_FOLDER}' instead of using the date the file was created",
+    )
+    parser.add_argument(
+        "--no-png",
+        action="store_true",
+        help=f"put all PNG files in the folder '{UNKNOWN_FOLDER}'",
     )
     return parser
 
@@ -147,6 +158,22 @@ def parse_date(text):
         return datetime(year, month, day)
     except ValueError:  # e.g. 0000:00:00
         return None
+
+
+def file_created(path):
+    """Return the file's creation date according to the file system, or None.
+
+    Copying a file resets its creation time but usually keeps the modified time,
+    so the earlier of the two is closest to the truth. Python cannot read the
+    creation time on Linux; the modified time is used alone there.
+    """
+    try:
+        info = path.stat()
+        created = min(info.st_mtime, getattr(info, "st_birthtime", info.st_mtime))
+        date = datetime.fromtimestamp(created)
+    except (OSError, OverflowError, ValueError):
+        return None
+    return None if (date.year, date.month, date.day) in PLACEHOLDER_DATES else date
 
 
 def read_dates(files):
@@ -227,9 +254,15 @@ def main():
 
     results = Counter()
     unknown = 0
+    by_created = 0
     for start in range(0, len(files), BATCH_SIZE):
         batch = files[start : start + BATCH_SIZE]
         for source, date in zip(batch, read_dates(batch)):
+            if args.no_png and source.suffix.lower() == ".png":
+                date = None
+            elif not date and not args.not_created:
+                date = file_created(source)
+                by_created += date is not None
             if date:
                 separator = "-" if args.year_month else "/"
                 folder = output / f"{date.year:04}{separator}{date.month:02}"
@@ -246,7 +279,8 @@ def main():
     print(f"Copied:            {results['copied'] + results['renamed']}")
     print(f"  of which renamed: {results['renamed']} (name already taken)")
     print(f"Already in output: {results['identical']}")
-    print(f"Without a date:    {unknown} (in '{UNKNOWN_FOLDER}')")
+    print(f"By file date:      {by_created} (no date taken; used file creation date)")
+    print(f"In '{UNKNOWN_FOLDER}':      {unknown}")
     if skipped:
         kinds = ", ".join(f"{ext}: {n}" for ext, n in skipped.most_common())
         print(f"Not photo/video:   {skipped.total()} ({kinds})")
