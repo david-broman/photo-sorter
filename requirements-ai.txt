@@ -1,4 +1,5 @@
-# Only needed for photo-sorter --ai
+# Only needed for photo-sorter --ai. Use Python 3.12 to 3.14:
+# onnxruntime has no version for Python 3.15 yet (December 2026).
 pillow
 pillow-heif
 # --ai local

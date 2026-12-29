@@ -21,8 +21,10 @@ try:
 except ImportError:
     sys.exit(
         "error: --ai needs extra Python packages. Install them with:\n"
-        "  python3 -m venv .venv && .venv/bin/pip install -r requirements-ai.txt\n"
-        "in the photo-sorter folder; the photo-sorter command then uses them."
+        "  python3.14 -m venv --clear .venv\n"
+        "  .venv/bin/pip install -r requirements-ai.txt\n"
+        "in the photo-sorter folder; the photo-sorter command then uses them.\n"
+        "Python 3.12 to 3.14 works; onnxruntime does not support 3.15 yet."
     )
 try:  # Optional: lets Pillow open iPhone HEIC photos.
     import pillow_heif
